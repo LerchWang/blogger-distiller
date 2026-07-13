@@ -12,15 +12,12 @@
 
 前置要求：
   1. ffmpeg 已安装
-  2. openai Python 包已安装 (pip install openai)
-  3. ~/.xiaohongshu/tikhub_config.json 中配置了 provider 和 api_key
+  2. API 模式已安装 openai Python 包
+  3. 当前进程设置了 Provider 和对应密钥，例如：
+     export TRANSCRIPT_PROVIDER=groq
+     export GROQ_API_KEY=你的key
 
-配置文件示例：
-{
-  "transcript_provider": "groq",
-  "groq_api_key": "gsk_xxxxxxxxxxxx",
-  "whisper_model": "whisper-large-v3-turbo"
-}
+`~/.xiaohongshu/tikhub_config.json` 只保留非秘密设置，例如模型名、代理和 ffmpeg 路径。
 
 跨 Agent 使用：
   本脚本不依赖任何特定 AI 平台，任何能执行 Python 的 agent 都可用：
@@ -28,7 +25,7 @@
   - Claude Code / WorkBuddy
   - QoderWork
   - Codex
-  只需读取配置文件中的 provider 和 api_key 即可。
+  只需在当前进程设置 Provider 和对应的 API Key 环境变量即可。
 """
 
 import os
@@ -84,19 +81,20 @@ def transcribe_existing(filepath, skip_existing=True, checkpoint_every=10):
     provider = get_transcript_provider()
     if not provider:
         print("❌ 未配置转写 provider")
-        print(f"请编辑 {CONFIG_FILE}：")
-        print('{"transcript_provider":"groq","groq_api_key":"gsk_xxx"}')
+        print("请设置 TRANSCRIPT_PROVIDER=local|groq|openai|custom")
         return
 
     if not is_transcript_available():
-        print(f"❌ Provider '{provider}' 的 API Key 未配置")
-        key_fields = {
-            "groq": "groq_api_key",
-            "openai": "openai_api_key",
-            "custom": "custom_api_key",
-        }
-        field = key_fields.get(provider, f"{provider}_api_key")
-        print(f"请在 {CONFIG_FILE} 中设置 '{field}' 字段")
+        print(f"❌ Provider '{provider}' 不可用")
+        key_env = {
+            "groq": "GROQ_API_KEY",
+            "openai": "OPENAI_API_KEY",
+            "custom": "CUSTOM_TRANSCRIPT_API_KEY",
+        }.get(provider)
+        if key_env:
+            print(f"请在当前进程环境中设置 {key_env}")
+        else:
+            print("请安装并启用本地 Whisper")
         return
 
     print(f"\n{'='*60}")
@@ -206,7 +204,7 @@ def main():
     parser = argparse.ArgumentParser(description="对已采集的视频数据补充口播转写")
     parser.add_argument("filepath", help="videos_details.json 路径")
     parser.add_argument("--provider", choices=["groq", "openai", "custom", "local"],
-                        help="指定 provider（覆盖配置文件）")
+                        help="指定 provider（仅当前进程）")
     parser.add_argument("--skip-existing", action="store_true", default=True,
                         help="跳过已有 transcript 的条目（默认开启）")
     parser.add_argument("--no-skip", dest="skip_existing", action="store_false",
@@ -220,14 +218,8 @@ def main():
         print(f"❌ 文件不存在: {args.filepath}")
         sys.exit(1)
 
-    # 如果命令行指定了 provider，临时写入配置
     if args.provider:
-        cfg = _load_config()
-        cfg["transcript_provider"] = args.provider
-        # 写回配置文件
-        os.makedirs(os.path.dirname(CONFIG_FILE), exist_ok=True)
-        with open(CONFIG_FILE, "w", encoding="utf-8") as f:
-            json.dump(cfg, f, ensure_ascii=False, indent=2)
+        os.environ["TRANSCRIPT_PROVIDER"] = args.provider
 
     transcribe_existing(args.filepath, skip_existing=args.skip_existing,
                        checkpoint_every=args.checkpoint)

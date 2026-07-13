@@ -11,7 +11,7 @@
   python scripts/refresh_video_urls.py ./data/墨鱼日记_videos_details.json --no-skip
 
 前置要求：
-  ~/.xiaohongshu/tikhub_config.json 中配置了 tikhub_token
+  export TIKHUB_API_KEY=你的token
 
 跨 Agent 使用：
   任何能执行 Python 的 agent 都可用此脚本刷新 URL。
@@ -35,14 +35,12 @@ BROWSER_UA = (
 )
 
 
-def load_token():
-    """从配置文件加载 TikHub token"""
-    try:
-        with open(CONFIG_PATH, "r", encoding="utf-8-sig") as f:
-            cfg = json.load(f)
-        return cfg.get("tikhub_token", "") or cfg.get("tikhub_api_token", "")
-    except Exception:
-        return ""
+def load_token() -> str:
+    """Resolve a TikHub token from the current process without persistence."""
+    return (
+        os.environ.get("TIKHUB_API_KEY", "").strip()
+        or os.environ.get("TIKHUB_API_TOKEN", "").strip()
+    )
 
 
 def save_json(data, filepath):
@@ -132,7 +130,7 @@ def refresh_video_urls(filepath, skip_existing=True, checkpoint_every=20):
     """对已有的视频详情数据刷新 videoUrl。"""
     token = load_token()
     if not token:
-        print(f"❌ 未找到 TikHub Token，请配置 {CONFIG_PATH}")
+        print("❌ 未找到 TikHub Token，请设置 TIKHUB_API_KEY")
         return
 
     with open(filepath, "r", encoding="utf-8-sig") as f:

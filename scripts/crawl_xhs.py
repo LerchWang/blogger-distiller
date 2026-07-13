@@ -16,7 +16,7 @@ Phase 1-XHS: 小红书博主数据采集（TikHub API 版）
 适用于任何领域的博主，不限于特定赛道。
 
 数据源：TikHub REST API（https://api.tikhub.io）
-认证：Bearer Token（环境变量 TIKHUB_API_TOKEN 或 --token 参数）
+认证：Bearer Token（首选环境变量 TIKHUB_API_KEY，兼容 TIKHUB_API_TOKEN 或 --token 参数）
 
 用法：
     python crawl_xhs.py "<博主名>"
@@ -1291,7 +1291,7 @@ def crawl_blogger(keyword=None, user_id=None, output_dir=None, token=None, is_se
         keyword: 博主搜索关键词（和user_id二选一）
         user_id: 直接指定user_id
         output_dir: 数据输出目录
-        token: TikHub API Token（也可通过环境变量 TIKHUB_API_TOKEN 设置）
+        token: TikHub API Token（也可通过环境变量 TIKHUB_API_KEY 设置）
         is_self: 是否标记为自己的账号
         extra_keywords: 领域关键词列表（如 ["烘焙", "食谱"]），用于搜索补充
     
@@ -1474,7 +1474,10 @@ if __name__ == "__main__":
     parser.add_argument("keyword", nargs="?", help="博主搜索关键词")
     parser.add_argument("--user-id", help="直接指定user_id")
     parser.add_argument("--output", "-o", default=".", help="数据输出目录")
-    parser.add_argument("--token", help="TikHub API Token（也可用环境变量 TIKHUB_API_TOKEN）")
+    parser.add_argument(
+        "--token",
+        help="TikHub API Token（仅当前进程；推荐环境变量 TIKHUB_API_KEY）",
+    )
     parser.add_argument("--self", dest="is_self", action="store_true", help="标记为自己账号")
     parser.add_argument("--keywords", help="领域关键词（逗号分隔），用于搜索补充。如：烘焙,食谱,探店")
     parser.add_argument("--max-notes", type=int, default=80,
@@ -1490,14 +1493,14 @@ if __name__ == "__main__":
     if args.keywords:
         extra_keywords = [k.strip() for k in args.keywords.split(",") if k.strip()]
 
-    # Token: 优先命令行 > 环境变量 > 配置文件（三级加载，与 TikHubClient 对齐）
+    # Token: 优先命令行 > TIKHUB_API_KEY > TIKHUB_API_TOKEN
     token = TikHubClient._resolve_api_key(args.token)
     if not token:
         print("❌ 请设置 TikHub API Token:")
-        print("   方式1: set TIKHUB_API_TOKEN=你的token   (Windows)")
-        print("   方式2: export TIKHUB_API_TOKEN=你的token (macOS/Linux)")
-        print("   方式3: python crawl_blogger.py \"博主名\" --token 你的token")
-        print("   方式4: python scripts/check_env.py 进行交互式设置（保存到配置文件）")
+        print("   推荐: export TIKHUB_API_KEY='你的token'")
+        print("   Windows PowerShell: $env:TIKHUB_API_KEY='你的token'")
+        print("   兼容旧变量: TIKHUB_API_TOKEN")
+        print("   临时参数: --token 你的token")
         sys.exit(1)
 
     start = time.time()

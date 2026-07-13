@@ -8,12 +8,15 @@
   - transcript_provider: "local" | "groq" | "openai" | "custom"（默认 "local"）
   - whisper_available: bool（兼容旧配置，provider=local 时仍读此字段）
   - whisper_model: str（local 模式下的模型名 / API 模式下的 API 模型名）
-  - groq_api_key: str（Groq 模式下的 API Key）
-  - openai_api_key: str（OpenAI 模式下的 API Key）
-  - custom_api_key: str（custom 模式下的 API Key）
   - custom_api_base: str（custom 模式下的 API base URL，需 OpenAI 兼容格式）
+  - proxy: str（API 代理）
 
-provider 优先级：transcript_provider 字段 > 旧字段 whisper_available
+API 密钥只从当前进程环境读取，不读取配置文件：
+  - Groq: GROQ_API_KEY
+  - OpenAI: OPENAI_API_KEY
+  - custom: CUSTOM_TRANSCRIPT_API_KEY
+
+provider 优先级：TRANSCRIPT_PROVIDER 环境变量 > transcript_provider 字段 > 旧字段 whisper_available
 """
 
 import os
@@ -129,24 +132,26 @@ _PROVIDER_GROQ = "groq"
 _PROVIDER_OPENAI = "openai"
 _PROVIDER_CUSTOM = "custom"
 
-# Provider → (api_key_field, api_base_url, default_model)
+# Provider → (api_key_env, api_base_url, default_model)
 _PROVIDER_CONFIG = {
-    _PROVIDER_GROQ:   ("groq_api_key",   "https://api.groq.com/openai/v1", "whisper-large-v3-turbo"),
-    _PROVIDER_OPENAI: ("openai_api_key",  "https://api.openai.com/v1",     "whisper-1"),
-    _PROVIDER_CUSTOM: ("custom_api_key",  None,                             "whisper-1"),  # base_url 从 config 读
+    _PROVIDER_GROQ: ("GROQ_API_KEY", "https://api.groq.com/openai/v1", "whisper-large-v3-turbo"),
+    _PROVIDER_OPENAI: ("OPENAI_API_KEY", "https://api.openai.com/v1", "whisper-1"),
+    _PROVIDER_CUSTOM: ("CUSTOM_TRANSCRIPT_API_KEY", None, "whisper-1"),
 }
 
 
 def get_transcript_provider() -> str:
-    """读取当前转写 provider。优先 transcript_provider 字段，兼容旧 whisper_available。"""
+    """Resolve a non-secret provider setting; process environment wins."""
+    env_provider = os.environ.get("TRANSCRIPT_PROVIDER", "").strip().lower()
+    if env_provider:
+        return env_provider
     cfg = _load_config()
-    provider = cfg.get("transcript_provider", "")
+    provider = str(cfg.get("transcript_provider", "")).strip().lower()
     if provider:
         return provider
-    # 兼容旧配置：whisper_available=true → local
     if cfg.get("whisper_available", False):
         return _PROVIDER_LOCAL
-    return ""  # 未配置
+    return ""
 
 
 def is_transcript_available() -> bool:
@@ -156,10 +161,9 @@ def is_transcript_available() -> bool:
         return False
     if provider == _PROVIDER_LOCAL:
         return _load_config().get("whisper_available", False)
-    # API 模式：检查对应的 api_key 是否存在
     if provider in _PROVIDER_CONFIG:
-        key_field = _PROVIDER_CONFIG[provider][0]
-        return bool(_load_config().get(key_field, ""))
+        key_env = _PROVIDER_CONFIG[provider][0]
+        return bool(os.environ.get(key_env, "").strip())
     return False
 
 
@@ -242,8 +246,8 @@ def transcribe_via_api(video_path_or_url: str, provider: str = None) -> dict:
     if provider not in _PROVIDER_CONFIG:
         return None
 
-    key_field, default_base, default_model = _PROVIDER_CONFIG[provider]
-    api_key = cfg.get(key_field, "")
+    key_env, default_base, default_model = _PROVIDER_CONFIG[provider]
+    api_key = os.environ.get(key_env, "").strip()
     if not api_key:
         return None
 

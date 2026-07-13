@@ -49,7 +49,15 @@
 | 评论者 userId | TikHub API | ❌ 不保存 | 脱敏丢弃 |
 | 评论者头像 | TikHub API | ❌ 不保存 | 脱敏丢弃 |
 | 评论者 IP 属地 | TikHub API | ❌ 不保存 | 脱敏丢弃 |
-| TikHub API Token | 用户本地环境变量 | 仅在内存中 | 不写入 `data/`，不上传日志 |
+| TikHub API Token | `TIKHUB_API_KEY` 环境变量或单次命令参数 | 仅在当前进程内存中 | 不写配置、`data/`、日志或 Profile Pack |
+| 转写 API Key | `GROQ_API_KEY` / `OPENAI_API_KEY` / `CUSTOM_TRANSCRIPT_API_KEY` | 仅在当前进程内存中 | 不写配置、转写结果或日志 |
+
+### 密钥迁移说明
+
+- 新版本首选 `TIKHUB_API_KEY`，并兼容旧环境变量 `TIKHUB_API_TOKEN`。
+- `--token` 只为旧 CLI 兼容，不会持久化；由于命令参数可能出现在进程列表中，日常使用应选择环境变量。
+- 新版本忽略 `~/.xiaohongshu/tikhub_config.json` 中的 `tikhub_api_token`。如果旧文件曾保存真实 Token，请由用户自行轮换并清理；工具不会自动删除用户配置。
+- 新版本也忽略该文件中的 `groq_api_key`、`openai_api_key` 和 `custom_api_key`；`transcript_provider`、模型名、代理和 ffmpeg 路径仍可作为非秘密设置保留。
 
 ---
 

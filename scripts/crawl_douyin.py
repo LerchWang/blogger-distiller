@@ -15,7 +15,7 @@ Phase 1-DY: 抖音博主数据采集（TikHub API 版）
 输入博主名或 sec_user_id，自动爬取全量作品（搜索定位+全量视频列表+逐条详情+评论）。
 
 数据源：TikHub REST API（https://api.tikhub.io）
-认证：Bearer Token（环境变量 TIKHUB_API_TOKEN 或 --token 参数）
+认证：Bearer Token（首选环境变量 TIKHUB_API_KEY，兼容 TIKHUB_API_TOKEN 或 --token 参数）
 
 用法：
     python crawl_douyin.py "<博主名>"
@@ -542,8 +542,8 @@ def crawl_douyin(keyword=None, user_id=None, output_dir=None, token=None, max_vi
                     entry["_transcript_error"] = "transcribe_failed"
         else:
             print("   ⚠️ 未检测到可用的转写 provider")
-            print("   配置方法：编辑 ~/.xiaohongshu/tikhub_config.json")
-            print('   {"transcript_provider":"groq","groq_api_key":"gsk_xxx"}')
+            print("   配置方法：设置 TRANSCRIPT_PROVIDER 和对应 API Key 环境变量")
+            print("   示例：export TRANSCRIPT_PROVIDER=groq GROQ_API_KEY=你的key")
             print("   或安装本地 Whisper: pip install openai-whisper")
 
     # 逐条获取详情（如有转写回调则边拉边转）
@@ -586,7 +586,10 @@ if __name__ == "__main__":
     parser.add_argument("keyword", nargs="?", help="博主搜索关键词")
     parser.add_argument("--user-id", help="直接指定 sec_user_id")
     parser.add_argument("--output", "-o", default=".", help="数据输出目录")
-    parser.add_argument("--token", help="TikHub API Token")
+    parser.add_argument(
+        "--token",
+        help="TikHub API Token（仅当前进程；推荐环境变量 TIKHUB_API_KEY）",
+    )
     parser.add_argument("--max-videos", type=int, default=50, help="最大爬取视频数（默认50）")
     parser.add_argument("--transcript", action="store_true", help="开启视频口播转写（需要 Whisper）")
     args = parser.parse_args()
@@ -597,7 +600,10 @@ if __name__ == "__main__":
     token = TikHubClient._resolve_api_key(args.token)
     if not token:
         print("❌ 请设置 TikHub API Token:")
-        print("   export TIKHUB_API_TOKEN=你的token")
+        print("   推荐: export TIKHUB_API_KEY='你的token'")
+        print("   Windows PowerShell: $env:TIKHUB_API_KEY='你的token'")
+        print("   兼容旧变量: TIKHUB_API_TOKEN")
+        print("   临时参数: --token 你的token")
         sys.exit(1)
 
     start = time.time()

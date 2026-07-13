@@ -35,6 +35,7 @@ def _print_info(msg):
 
 
 def _load_config() -> dict:
+    """Load legacy non-secret settings such as ffmpeg path and model name."""
     if os.path.isfile(CONFIG_FILE):
         try:
             with open(CONFIG_FILE, "r", encoding="utf-8-sig") as f:
@@ -45,9 +46,19 @@ def _load_config() -> dict:
     return {}
 
 
-def _save_config(data: dict):
+_SECRET_CONFIG_KEYS = frozenset(
+    {"tikhub_api_token", "groq_api_key", "openai_api_key", "custom_api_key"}
+)
+
+
+def _save_config(data: dict) -> None:
+    """Persist non-secret settings; TikHub and transcript secrets are forbidden."""
+    if _SECRET_CONFIG_KEYS.intersection(data):
+        raise ValueError("API keys and tokens must not be persisted")
     os.makedirs(CONFIG_DIR, exist_ok=True)
     cfg = _load_config()
+    for secret_key in _SECRET_CONFIG_KEYS:
+        cfg.pop(secret_key, None)
     cfg.update(data)
     with open(CONFIG_FILE, "w", encoding="utf-8") as f:
         json.dump(cfg, f, ensure_ascii=False, indent=2)
@@ -96,17 +107,20 @@ def check_docx_lib():
 
 
 # ----------------------------------------------------------
-# ③ TikHub Token 三级加载 + 验证
+# ③ TikHub Token 进程内加载 + 验证
 # ----------------------------------------------------------
 
 def _resolve_token(token_arg: str) -> str:
-    if token_arg and token_arg.strip():
-        return token_arg.strip()
-    env = os.environ.get("TIKHUB_API_TOKEN", "").strip()
-    if env:
-        return env
-    cfg = _load_config()
-    return cfg.get("tikhub_api_token", "").strip()
+    """Resolve a TikHub token without reading or writing persistent config."""
+    candidates = (
+        token_arg,
+        os.environ.get("TIKHUB_API_KEY", ""),
+        os.environ.get("TIKHUB_API_TOKEN", ""),
+    )
+    for candidate in candidates:
+        if candidate and candidate.strip():
+            return candidate.strip()
+    return ""
 
 
 def _validate_token(token: str) -> bool:
@@ -132,17 +146,14 @@ def check_tikhub_token(token_arg: str):
     if not token:
         _print_fail("TikHub Token", "未设置")
         _print_info("请通过以下任一方式设置：")
-        _print_info("  1. 环境变量：export TIKHUB_API_TOKEN=你的token")
-        _print_info(f"  2. 配置文件：{CONFIG_FILE}  →  tikhub_api_token 字段")
-        _print_info("  3. 命令行参数：python run.py '博主名' --token 你的token")
+        _print_info("  1. 推荐：export TIKHUB_API_KEY=你的token")
+        _print_info("  2. 兼容：export TIKHUB_API_TOKEN=你的token")
+        _print_info("  3. 临时参数：python run.py '博主名' --token 你的token")
+        _print_info("工具不会把 Token 写入配置文件。")
         _print_info("获取 Token：https://user.tikhub.io")
         print()
         print("❌ 未检测到 TikHub Token，无法继续。")
         sys.exit(1)
-
-    # 如果 token 来自命令行，顺手写入配置文件
-    if token_arg and token_arg.strip():
-        _save_config({"tikhub_api_token": token})
 
     if _validate_token(token):
         _print_ok("TikHub Token", "验证通过")
@@ -383,7 +394,11 @@ def check_whisper():
 
 def main():
     parser = argparse.ArgumentParser(description="博主蒸馏器 — 环境自动准备")
-    parser.add_argument("--token", default="", help="TikHub API Token")
+    parser.add_argument(
+        "--token",
+        default="",
+        help="TikHub API Token（仅本进程使用；推荐环境变量 TIKHUB_API_KEY）",
+    )
     args = parser.parse_args()
 
     print()

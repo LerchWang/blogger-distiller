@@ -69,7 +69,7 @@ class TikHubError(Exception):
 class TikHubClient:
     """TikHub REST API 客户端（多平台数据采集 — Fallback 架构版）"""
 
-    # 配置文件路径（与 check_env.py 共用）
+    # 旧配置路径常量仅为兼容引用保留；客户端不从中读取凭据
     CONFIG_DIR = os.path.join(os.path.expanduser("~"), ".xiaohongshu")
     CONFIG_FILE = os.path.join(CONFIG_DIR, "tikhub_config.json")
 
@@ -78,10 +78,8 @@ class TikHubClient:
         if not self.token:
             raise TikHubError(
                 "未设置 TikHub API Token。\n"
-                "请通过以下任一方式设置:\n"
-                "  1. 环境变量: set TIKHUB_API_TOKEN=你的token\n"
-                "  2. 配置文件: ~/.xiaohongshu/tikhub_config.json\n"
-                "  3. 运行 check_env.py 进行交互式设置\n"
+                "推荐设置环境变量 TIKHUB_API_KEY；旧变量 TIKHUB_API_TOKEN 继续兼容。\n"
+                "也可用 --token 仅传给当前进程。\n"
                 "获取 Token: https://user.tikhub.io"
             )
         self.base_url = (base_url or os.environ.get("TIKHUB_BASE_URL", DEFAULT_BASE_URL)).rstrip("/")
@@ -114,33 +112,19 @@ class TikHubClient:
         self._router.auto_probe_and_reorder()
 
     # ----------------------------------------------------------
-    # 内部：Token 三级加载
+    # 内部：Token 进程内加载
     # ----------------------------------------------------------
     @classmethod
     def _resolve_api_key(cls, token=None):
-        """
-        三级回退加载 API Token：
-          1. 直接传入的 token 参数
-          2. 环境变量 TIKHUB_API_TOKEN
-          3. 配置文件 ~/.xiaohongshu/tikhub_config.json
-        """
-        if token and token.strip():
-            return token.strip()
-
-        env_token = os.environ.get("TIKHUB_API_TOKEN", "").strip()
-        if env_token:
-            return env_token
-
-        if os.path.isfile(cls.CONFIG_FILE):
-            try:
-                with open(cls.CONFIG_FILE, "r", encoding="utf-8-sig") as f:
-                    cfg = json.load(f)
-                file_token = cfg.get("tikhub_api_token", "").strip()
-                if file_token:
-                    return file_token
-            except (json.JSONDecodeError, OSError) as e:
-                print(f"  ⚠️ 配置文件读取失败（{cls.CONFIG_FILE}）: {e}")
-
+        """Resolve TikHub credentials from the current process only."""
+        candidates = (
+            token,
+            os.environ.get("TIKHUB_API_KEY", ""),
+            os.environ.get("TIKHUB_API_TOKEN", ""),
+        )
+        for candidate in candidates:
+            if candidate and candidate.strip():
+                return candidate.strip()
         return ""
 
     # ----------------------------------------------------------
@@ -278,7 +262,11 @@ class TikHubClient:
                     pass
 
                 if e.code == 401:
-                    raise TikHubError("API Token 无效或已过期，请检查 TIKHUB_API_TOKEN", status_code=401)
+                    raise TikHubError(
+                        "API Token 无效或已过期，请检查 TIKHUB_API_KEY"
+                        "（兼容 TIKHUB_API_TOKEN）",
+                        status_code=401,
+                    )
                 elif e.code == 403:
                     detail_msg = "API 权限不足"
                     try:
@@ -627,11 +615,11 @@ if __name__ == "__main__":
         sys.stdout.reconfigure(encoding="utf-8")
         sys.stderr.reconfigure(encoding="utf-8")
 
-    token = os.environ.get("TIKHUB_API_TOKEN", "")
+    token = TikHubClient._resolve_api_key()
     if not token:
-        print("请先设置环境变量 TIKHUB_API_TOKEN")
-        print("  Windows:  set TIKHUB_API_TOKEN=你的token")
-        print("  macOS:    export TIKHUB_API_TOKEN=你的token")
+        print("请先设置环境变量 TIKHUB_API_KEY")
+        print("  Windows PowerShell: $env:TIKHUB_API_KEY='你的token'")
+        print("  macOS/Linux: export TIKHUB_API_KEY='你的token'")
         sys.exit(1)
 
     client = TikHubClient(token=token)

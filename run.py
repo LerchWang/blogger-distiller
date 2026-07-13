@@ -176,7 +176,10 @@ def main():
     parser.add_argument("--self", dest="self_blogger", help="自己的博主名称（用于额外对比分析）")
     parser.add_argument("--keywords", help="领域关键词（逗号分隔），用于扩展搜索")
     parser.add_argument("--skip-env", action="store_true", help="跳过 Phase 0 环境检查")
-    parser.add_argument("--token", help="TikHub API Token（也可用环境变量 TIKHUB_API_TOKEN）")
+    parser.add_argument(
+        "--token",
+        help="TikHub API Token（仅本进程使用；推荐环境变量 TIKHUB_API_KEY）",
+    )
     parser.add_argument("--data-dir", default="./data", help="数据存放目录（默认 ./data）")
     parser.add_argument("--output-dir", default="./output", help="产出目录（默认 ./output）")
 
@@ -200,7 +203,8 @@ def main():
         print(f"   领域关键词: {args.keywords}")
     print(f"   数据目录: {args.data_dir}")
     print(f"   输出目录: {args.output_dir}")
-    token_src = "命令行参数" if args.token else ("环境变量" if os.environ.get("TIKHUB_API_TOKEN") else "未设置")
+    env_token = os.environ.get("TIKHUB_API_KEY") or os.environ.get("TIKHUB_API_TOKEN")
+    token_src = "命令行参数" if args.token else ("环境变量" if env_token else "未设置")
     print(f"   TikHub Token: {token_src}")
     print()
 
