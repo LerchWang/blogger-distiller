@@ -10,6 +10,9 @@ description: >
 
 # 博主蒸馏器
 
+> [!IMPORTANT]
+> 本文件描述的是旧版小红书/抖音双平台兼容流程，不是未来稳定的跨平台 Skill。新的跨 Agent、小红书/抖音/B站稳定 Skill 将在后续阶段交付。
+
 > ⚠️ **使用前必读**：本工具仅供学习研究使用，通过 TikHub 公开 REST API 获取公开数据（不模拟登录、不注入 Cookie）。评论者身份默认脱敏（读者1 / 读者2 / 作者），评论正文保留用于研究。完整条款见 [DISCLAIMER.md](./DISCLAIMER.md) · 安全策略见 [SECURITY.md](./SECURITY.md)。
 
 ## ⛔ 执行前铁律（优先级高于一切）
@@ -114,7 +117,7 @@ description: >
 - **代价**：每条视频额外消耗转写时间（见上表）+ 蒸馏时消耗更多 AI Token
 - **超过 10 分钟的视频自动跳过**（ffprobe 预检）
 
-### Token 获取与存储
+### Token 获取与运行时设置
 
 **⚠️ 首次运行时，必须在进入 Phase 0.5 前提醒用户：**
 
@@ -122,18 +125,23 @@ description: >
 > 1. 访问 https://user.tikhub.io 注册账号
 > 2. 充值（按量付费即可）
 > 3. **在控制台 → API 权限中，一键勾选全部小红书（xiaohongshu）相关端点**（开得越全，自动容错能力越强）
-> 4. 生成 API Token
+> 4. 生成 API Token，并在启动 Agent 或运行命令的同一终端设置环境变量
 
-**密钥存储：** 用户提供 Token 后，系统会自动保存到 `~/.xiaohongshu/tikhub_config.json`，下次运行无需重复输入。Token 三级加载优先级：
+**运行时密钥顺序：** 显式 `--token` → `TIKHUB_API_KEY` → 旧环境变量 `TIKHUB_API_TOKEN`。Token 仅在当前进程中读取，不写入 `~/.xiaohongshu/tikhub_config.json` 或其他配置文件。
 
-1. 环境变量 `TIKHUB_API_TOKEN`
-2. 配置文件 `~/.xiaohongshu/tikhub_config.json`（自动保存）
-3. 交互式输入（首次使用时引导，输入后自动保存到配置文件）
+推荐使用新环境变量：
 
-设置方式（三选一）：
-- 环境变量: `set TIKHUB_API_TOKEN=你的token`（Windows）/ `export TIKHUB_API_TOKEN=你的token`（macOS/Linux）
-- 配置文件: 首次运行 `check_env.py` 时会交互式引导，自动保存
-- 命令行参数: `python run.py "博主名" --token 你的token`
+```bash
+export TIKHUB_API_KEY='你的token'
+```
+
+Windows PowerShell：
+
+```powershell
+$env:TIKHUB_API_KEY='你的token'
+```
+
+旧环境变量 `TIKHUB_API_TOKEN` 仅用于兼容。命令行参数 `python run.py "博主名" --token 你的token` 也只作用于当前进程，但可能出现在进程列表中，因此日常使用应优先选择 `TIKHUB_API_KEY`。不要把真实 Token 粘贴进 Agent 对话、Skill、配置文件或 Profile Pack。
 
 ### 代理设置
 
@@ -176,7 +184,7 @@ git pull origin main
 2. **python-docx** — 检测到未安装时自动 `pip install`
 3. **TikHub API Token** — 检测 Token 是否设置且有效
    - 已设置 → 验证连通性，显示额度信息
-   - 未设置 → 交互式引导：提示注册 → 输入 Token → **自动保存到 `~/.xiaohongshu/tikhub_config.json`**
+   - 未设置 → 提示在当前终端设置 `TIKHUB_API_KEY`（兼容 `TIKHUB_API_TOKEN`），不读取或写入配置文件中的 Token
 4. **Whisper + ffmpeg** — 检测视频口播提取功能是否可用
    - 已安装 → 显示当前模型，提供切换选项
    - 未安装 → 提示安装（交互式询问 y/N，选 y 则自动安装）
@@ -430,7 +438,7 @@ AI 必须读取 `AI蒸馏任务.md`，按以下顺序生成最终交付物，**�
 ```python
 from scripts.utils.tikhub_client import TikHubClient
 
-client = TikHubClient()  # 自动从环境变量/配置文件读取 Token
+client = TikHubClient()  # 从当前进程环境变量读取 Token
 data = client.search_notes("博主名")
 ```
 
@@ -452,7 +460,7 @@ data = client.search_notes("博主名")
 - **所有端点均失败**：最常见原因是权限未全部开通或余额不足。请优先检查这两项
 - 429 限速：客户端内置 RPS 自适应限速（自动检测账户套餐），一般无需手动处理
 - 请求间隔由客户端自动管理（基于账户 RPS 限制 × 0.7 安全系数）
-- **密钥存储**：用户输入的 Token 会自动保存到 `~/.xiaohongshu/tikhub_config.json`，下次运行自动读取，无需重复输入
+- **密钥来源**：显式 `--token` → `TIKHUB_API_KEY` → 旧环境变量 `TIKHUB_API_TOKEN`；仅在当前进程中使用，不从配置文件读取或向配置文件写入
 
 ---
 
@@ -548,7 +556,7 @@ python scripts/deep_analyze.py ./data/<博主名>_analysis.json "<博主名>" \
 1. 一份 `SKILL.md` 兼容 WorkBuddy / Claude Code / OpenClaw / Codex
 2. 工具函数提取到 `utils/common.py` 共用
 3. 使用标准库（`urllib`）避免外部依赖
-4. Token 三级加载（环境变量 → 配置文件 → 交互输入），无需桌面环境
+4. Token 运行时解析顺序为显式 `--token` → `TIKHUB_API_KEY` → 旧环境变量 `TIKHUB_API_TOKEN`，不持久化密钥
 
 ---
 

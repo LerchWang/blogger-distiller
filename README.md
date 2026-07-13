@@ -21,6 +21,20 @@
 
 </div>
 
+> [!IMPORTANT]
+> 当前 `codex/modular-refactor` 分支正在把旧版双平台 Skill 重构为跨 Agent、跨小红书/抖音/B站的通用引擎。旧 CLI 暂时保留用于回归；新的稳定接口将在领域模型和 Profile Pack 阶段提供。
+
+开发者基线：
+
+```bash
+python3 -m venv .venv
+.venv/bin/python -m pip install -e '.[dev]'
+.venv/bin/python -m compileall -q run.py install.py scripts src tests
+.venv/bin/ruff check .
+.venv/bin/mypy src
+.venv/bin/pytest -q -m 'not live'
+```
+
 ---
 
 <details>
@@ -202,15 +216,19 @@ AI 会自动完成下载和配置。
 
 ### 第 4 步：生成 API Token
 
-在 **控制台 → API Token** 页面生成一个 Token key，然后将其发给你的agent即可！
+在 **控制台 → API Token** 页面生成 Token。生成 Token 后，在启动 Agent 或运行命令的同一终端设置环境变量：
 
-ps：若agent无法解析API密钥，可尝试3种解决方法：
+```bash
+export TIKHUB_API_KEY='你的token'
+```
 
-1.重试/检查网络问题
+Windows PowerShell 使用：
 
-2.换密钥，不用重复充值
+```powershell
+$env:TIKHUB_API_KEY='你的token'
+```
 
-3.换一个agent，claudcode/codex/workbuddy/openclaw/hermes都能用
+不要把真实 Token 粘贴进对话、README、配置文件或 Profile Pack。旧环境变量 `TIKHUB_API_TOKEN` 仅用于兼容。
 
 <details>
 <summary>可选：自定义 RPS 加速</summary>
@@ -333,5 +351,4 @@ vx:catsanddogs666（白天回复不及时）
 <div align="center">
 <img src="assets/qr-xiaohongshu.jpg" width="220" alt="小红书：Aha 水濑">&nbsp;&nbsp;&nbsp;&nbsp;<img src="assets/qr-douyin.jpg" width="220" alt="抖音：@Aha 水濑">
 </div>
-
 
