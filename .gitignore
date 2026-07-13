@@ -36,3 +36,15 @@ _参考资料/
 GIT推送指南.md
 GitHub仓库描述_350字符.md
 README.docx
+
+# Local development
+.venv/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+!.env.example
+
+# Generated creator profiles and local overrides
+profiles/
+*.local.toml
