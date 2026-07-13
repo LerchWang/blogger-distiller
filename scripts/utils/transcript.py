@@ -1,8 +1,19 @@
 """
-视频口播提取工具 — Whisper 集成
+视频口播提取工具 — 多Provider 转写（本地 Whisper / Groq API / OpenAI API）
 
-链路：视频 URL → ffmpeg 提取音频 → Whisper 转写 → 结构化文字稿
+链路：视频 URL → 下载 → ffmpeg 提取音频 → 转写（本地或API） → 结构化文字稿
 任何步骤失败均静默返回 None，不中断主流程。
+
+配置文件 ~/.xiaohongshu/tikhub_config.json 支持以下字段：
+  - transcript_provider: "local" | "groq" | "openai" | "custom"（默认 "local"）
+  - whisper_available: bool（兼容旧配置，provider=local 时仍读此字段）
+  - whisper_model: str（local 模式下的模型名 / API 模式下的 API 模型名）
+  - groq_api_key: str（Groq 模式下的 API Key）
+  - openai_api_key: str（OpenAI 模式下的 API Key）
+  - custom_api_key: str（custom 模式下的 API Key）
+  - custom_api_base: str（custom 模式下的 API base URL，需 OpenAI 兼容格式）
+
+provider 优先级：transcript_provider 字段 > 旧字段 whisper_available
 """
 
 import os
@@ -108,6 +119,217 @@ def is_whisper_available() -> bool:
     return _load_config().get("whisper_available", False)
 
 
+# ═══════════════════════════════════════════════════════
+# 多 Provider 支持（Groq API / OpenAI API / 本地 Whisper）
+# ═══════════════════════════════════════════════════════
+
+# Provider 常量
+_PROVIDER_LOCAL = "local"
+_PROVIDER_GROQ = "groq"
+_PROVIDER_OPENAI = "openai"
+_PROVIDER_CUSTOM = "custom"
+
+# Provider → (api_key_field, api_base_url, default_model)
+_PROVIDER_CONFIG = {
+    _PROVIDER_GROQ:   ("groq_api_key",   "https://api.groq.com/openai/v1", "whisper-large-v3-turbo"),
+    _PROVIDER_OPENAI: ("openai_api_key",  "https://api.openai.com/v1",     "whisper-1"),
+    _PROVIDER_CUSTOM: ("custom_api_key",  None,                             "whisper-1"),  # base_url 从 config 读
+}
+
+
+def get_transcript_provider() -> str:
+    """读取当前转写 provider。优先 transcript_provider 字段，兼容旧 whisper_available。"""
+    cfg = _load_config()
+    provider = cfg.get("transcript_provider", "")
+    if provider:
+        return provider
+    # 兼容旧配置：whisper_available=true → local
+    if cfg.get("whisper_available", False):
+        return _PROVIDER_LOCAL
+    return ""  # 未配置
+
+
+def is_transcript_available() -> bool:
+    """统一检测转写功能是否可用（兼容旧 is_whisper_available 调用）。"""
+    provider = get_transcript_provider()
+    if not provider:
+        return False
+    if provider == _PROVIDER_LOCAL:
+        return _load_config().get("whisper_available", False)
+    # API 模式：检查对应的 api_key 是否存在
+    if provider in _PROVIDER_CONFIG:
+        key_field = _PROVIDER_CONFIG[provider][0]
+        return bool(_load_config().get(key_field, ""))
+    return False
+
+
+def _extract_audio(video_path: str, max_size_mb: int = 24) -> str:
+    """
+    用 ffmpeg 从视频提取音频到临时 mp3 文件。
+    控制文件大小在 max_size_mb 以内（API 限制 25MB）。
+    返回临时文件路径，失败返回 None。调用方负责删除。
+    """
+    if not _ensure_ffmpeg_in_path():
+        return None
+
+    import subprocess
+    import tempfile
+
+    # 用 16kHz 单声道 mp3，码率 32kbps，控制文件大小
+    # 130s 视频 → 约 500KB，远低于 25MB 限制
+    tmp_fd, tmp_path = tempfile.mkstemp(suffix=".mp3")
+    os.close(tmp_fd)
+
+    try:
+        result = subprocess.run(
+            [
+                "ffmpeg", "-y", "-i", video_path,
+                "-vn",                    # 去掉视频
+                "-ac", "1",               # 单声道
+                "-ar", "16000",           # 16kHz 采样率
+                "-b:a", "32k",            # 32kbps 码率
+                "-f", "mp3",
+                tmp_path,
+            ],
+            capture_output=True,
+            timeout=60,
+        )
+        if result.returncode != 0:
+            os.unlink(tmp_path)
+            return None
+
+        # 检查文件大小
+        size_mb = os.path.getsize(tmp_path) / (1024 * 1024)
+        if size_mb > max_size_mb:
+            # 文件太大，降低码率重新提取
+            os.unlink(tmp_path)
+            tmp_fd2, tmp_path = tempfile.mkstemp(suffix=".mp3")
+            os.close(tmp_fd2)
+            result = subprocess.run(
+                [
+                    "ffmpeg", "-y", "-i", video_path,
+                    "-vn", "-ac", "1", "-ar", "16000",
+                    "-b:a", "16k", "-f", "mp3", tmp_path,
+                ],
+                capture_output=True, timeout=60,
+            )
+            if result.returncode != 0:
+                os.unlink(tmp_path)
+                return None
+
+        return tmp_path
+    except Exception:
+        if os.path.isfile(tmp_path):
+            os.unlink(tmp_path)
+        return None
+
+
+def transcribe_via_api(video_path_or_url: str, provider: str = None) -> dict:
+    """
+    用 OpenAI 兼容 API 转写视频音频。
+    支持 Groq / OpenAI / 任何 OpenAI 兼容端点。
+
+    Returns:
+        {"text": ..., "duration": ..., "language": ..., "word_count": ...}
+        或 None
+    """
+    cfg = _load_config()
+    provider = provider or get_transcript_provider()
+
+    if not provider or provider == _PROVIDER_LOCAL:
+        return None  # 本地模式不走这个函数
+
+    if provider not in _PROVIDER_CONFIG:
+        return None
+
+    key_field, default_base, default_model = _PROVIDER_CONFIG[provider]
+    api_key = cfg.get(key_field, "")
+    if not api_key:
+        return None
+
+    # 确定 base_url
+    if provider == _PROVIDER_CUSTOM:
+        base_url = cfg.get("custom_api_base", "")
+        if not base_url:
+            return None
+    else:
+        base_url = default_base
+
+    # 确定模型
+    model = cfg.get("whisper_model", "") or default_model
+
+    # 下载视频（如果是 URL）
+    tmp_video = None
+    if video_path_or_url.startswith("http"):
+        tmp_video = _download_video(video_path_or_url)
+        src = tmp_video if tmp_video else video_path_or_url
+    else:
+        src = video_path_or_url
+
+    if not src:
+        return None
+
+    # 提取音频
+    tmp_audio = _extract_audio(src)
+    if tmp_video:
+        try:
+            os.unlink(tmp_video)
+        except Exception:
+            pass
+
+    if not tmp_audio:
+        return None
+
+    # 代理设置（Groq API 在中国需要走代理，但不影响抖音 CDN 下载）
+    proxy = cfg.get("proxy", "")
+
+    try:
+        from openai import OpenAI
+
+        if proxy:
+            import httpx
+            http_client = httpx.Client(proxy=proxy)
+            client = OpenAI(api_key=api_key, base_url=base_url, http_client=http_client)
+        else:
+            client = OpenAI(api_key=api_key, base_url=base_url)
+
+        t0 = time.time()
+        with open(tmp_audio, "rb") as audio_file:
+            response = client.audio.transcriptions.create(
+                model=model,
+                file=audio_file,
+                language="zh",
+                response_format="verbose_json",
+            )
+
+        elapsed = time.time() - t0
+        text = getattr(response, "text", "") or ""
+        if not text:
+            # 有些 provider 返回 dict
+            text = response.get("text", "") if isinstance(response, dict) else ""
+
+        duration = getattr(response, "duration", None)
+        if duration is None:
+            duration = round(elapsed, 1)
+        else:
+            duration = round(float(duration), 1)
+
+        return {
+            "text": text.strip(),
+            "duration": duration,
+            "language": "zh",
+            "word_count": len(text.strip()),
+        }
+    except Exception:
+        return None
+    finally:
+        if tmp_audio and os.path.isfile(tmp_audio):
+            try:
+                os.unlink(tmp_audio)
+            except Exception:
+                pass
+
+
 def get_whisper_model(model_name: str = None):
     """加载 Whisper 模型（懒加载，进程内只加载一次）"""
     global _model_cache
@@ -133,10 +355,10 @@ def get_whisper_model(model_name: str = None):
 def transcribe_from_url(video_path_or_url: str, model=None):
     """
     从视频路径（本地文件或 URL）提取音频并转写。
+    自动路由到当前配置的 provider（本地 Whisper / Groq API / OpenAI API）。
 
-    若传入 URL（http/https），会先用 _download_video() 下载到本地临时文件再转写，
-    绕过抖音 CDN 防盗链（直连请求缺少 Referer/UA 会被 403 拒绝）。
-    若传入本地路径（transcribe_batch 已下载完），直接转写，不重复下载。
+    若传入 URL（http/https），会先下载到本地临时文件再转写。
+    若传入本地路径，直接转写。
 
     Returns:
         {"text": ..., "duration": ..., "language": ..., "word_count": ...}
@@ -145,6 +367,13 @@ def transcribe_from_url(video_path_or_url: str, model=None):
     if not video_path_or_url:
         return None
 
+    # ── Provider 路由 ──
+    provider = get_transcript_provider()
+    if provider and provider != _PROVIDER_LOCAL:
+        # API 模式（Groq / OpenAI / custom）
+        return transcribe_via_api(video_path_or_url, provider)
+
+    # ── 本地 Whisper 模式（原有逻辑不变）──
     if not _ensure_ffmpeg_in_path():
         return None
 

@@ -504,15 +504,24 @@ def crawl_douyin(keyword=None, user_id=None, output_dir=None, token=None, max_vi
     profile_path = os.path.join(output_dir, f"{safe_name}_profile.json")
     save_json(profile, profile_path)
 
-    # 流水线转写：提前加载模型 + 构建回调
+    # 流水线转写：加载模型/初始化API + 构建回调
     transcript_callback = None
     if transcript:
-        from utils.transcript import get_whisper_model, transcribe_from_url
+        from utils.transcript import (
+            get_whisper_model, transcribe_from_url,
+            is_transcript_available, get_transcript_provider,
+        )
         print(f"\n{'='*60}")
         print(f"🎙 口播转写模式：流水线（边采边转）")
+        # 显示当前 provider
+        _provider = get_transcript_provider()
+        if _provider:
+            print(f"   Provider: {_provider}")
         print(f"{'='*60}")
-        whisper_model = get_whisper_model()
-        if whisper_model:
+
+        # 统一检测：本地 Whisper 或 API provider 是否可用
+        if is_transcript_available():
+            whisper_model = get_whisper_model()  # API 模式下返回 None，不影响
             _transcript_fails = [0]
 
             def transcript_callback(entry):
@@ -529,8 +538,13 @@ def crawl_douyin(keyword=None, user_id=None, output_dir=None, token=None, max_vi
                     entry["transcript"] = result
                 else:
                     _transcript_fails[0] += 1
-                    print(f" ⚠️ 下载失败")
-                    entry["_transcript_error"] = "pipeline_download_failed"
+                    print(f" ⚠️ 转写失败")
+                    entry["_transcript_error"] = "transcribe_failed"
+        else:
+            print("   ⚠️ 未检测到可用的转写 provider")
+            print("   配置方法：编辑 ~/.xiaohongshu/tikhub_config.json")
+            print('   {"transcript_provider":"groq","groq_api_key":"gsk_xxx"}')
+            print("   或安装本地 Whisper: pip install openai-whisper")
 
     # 逐条获取详情（如有转写回调则边拉边转）
     details = get_all_video_details(client, videos, output_dir, nickname, on_detail_ready=transcript_callback)
