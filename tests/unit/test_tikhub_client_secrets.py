@@ -41,3 +41,23 @@ def test_refresh_script_ignores_legacy_config_token(tmp_path, monkeypatch) -> No
     monkeypatch.setattr(refresh_video_urls, "CONFIG_PATH", str(config_file))
 
     assert refresh_video_urls.load_token() == ""
+
+
+def test_client_repr_redacts_entire_token_offline() -> None:
+    client = TikHubClient.__new__(TikHubClient)
+    client.token = "topsecrettokenvalue1234"
+    client.base_url = "https://example.invalid"
+    client.platform = "xhs"
+    client._routers = {}
+    client._rps_limit = 1.0
+    client._min_interval = 1.0
+
+    representation = repr(client)
+    leaked_fragments = [
+        fragment
+        for fragment in (client.token, client.token[:8], client.token[-4:])
+        if fragment in representation
+    ]
+
+    assert leaked_fragments == []
+    assert "<redacted>" in representation

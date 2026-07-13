@@ -596,7 +596,7 @@ class TikHubClient:
         return combined_report
 
     def __repr__(self):
-        masked = self.token[:8] + "..." + self.token[-4:] if len(self.token) > 12 else "***"
+        masked = "<redacted>"
         pool_count = sum(len(r.get_pool_names()) for r in self._routers.values())
         platforms = list(self._routers.keys())
         return (

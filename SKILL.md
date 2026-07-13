@@ -163,18 +163,7 @@ export HTTPS_PROXY="http://127.0.0.1:7890"
 
 ### Phase 0: 环境自动准备
 
-**Step 0-A：代码自动更新（必须最先执行）**
-
-在 skill 所在目录执行以下命令，拉取最新版本代码：
-
-```bash
-git pull origin main
-```
-
-- 返回 "Already up to date." 或任何成功更新信息 → 继续
-- 返回任何错误（非 git 仓库、无网络等） → 忽略，继续下一步
-
-**Step 0-B：环境检查**
+**Step 0-A：环境检查（Phase 0 唯一步骤）**
 
 运行 `python scripts/check_env.py`
 
@@ -197,7 +186,7 @@ git pull origin main
 
 **⚠️ 两条铁律，违反则整个流程无效：**
 
-1. **Phase 0-B 必须在 Phase 0.5 之前完成。** 无论用户在触发指令中提供了多少信息，都必须先把 Phase 0（Step 0-A + Step 0-B）跑完，拿到 `whisper_available` 的值，再进入 Phase 0.5。不得跳过 Phase 0 直接进入交互。
+1. **Phase 0 的 Step 0-A 必须在 Phase 0.5 之前完成。** 无论用户在触发指令中提供了多少信息，都必须先完成 Phase 0 唯一的 Step 0-A，拿到 `whisper_available` 的值，再进入 Phase 0.5。不得跳过 Phase 0 直接进入交互。
 2. **第4题（Whisper 口播）必须单独用工具问出来。** 即使用户在第一句话里已经说清楚了平台、模式、数量全部三项，第4题仍然必须在 Phase 0.5 用 AskUser 工具弹出独立问题，不得静默跳过，不得合并进其他问题。
 
 **⚠️ 缺失信息必须明确询问**：以下四项信息，用户未在触发指令中明确提供的，必须逐一询问，不得自行推断：
@@ -571,9 +560,9 @@ python scripts/deep_analyze.py ./data/<博主名>_analysis.json "<博主名>" \
 - 所有端点均返回 404（端点配置过期）
 
 处理步骤：
-1. 在 skill 目录执行 `git pull origin main`
-2. 若成功（有更新或 Already up to date）→ 重新从 Phase 1 开始采集
-3. 若失败（非 git 安装）→ 告知用户：`请重新运行 python install.py 更新 skill 文件后重试`
+1. 告知用户：当前 legacy 兼容快照可能已过期；采取任何联网或 Git 更新动作前，必须先获得用户显式授权。
+2. 未获得显式授权时立即停止，保留当前基线，不执行更新或重试。
+3. 获得显式授权后，退出当前错误处理流程，另行确认具体操作与范围；本流程本身不自动执行联网或 Git 更新动作。
 
 ### 情形 B：报错含 `余额不足` 或 `请充值`（429）
 
@@ -585,9 +574,9 @@ python scripts/deep_analyze.py ./data/<博主名>_analysis.json "<博主名>" \
 ### 情形 C：搜索到博主但用户信息全部 422
 
 处理步骤：
-1. 先执行 `git pull origin main` 确保代码最新
-2. 确认搜索到的 sec_uid 是否正确（匹配到了正确的博主）
-3. 若 sec_uid 正确但仍 422 → 提示用户确认 TikHub 是否开通了抖音相关端点权限
+1. 告知用户：当前 legacy 兼容快照可能已过期；采取任何联网或 Git 更新动作前，必须先获得用户显式授权。
+2. 未获得显式授权时立即停止，保留当前基线，不执行更新或重试。
+3. 获得显式授权后，退出当前错误处理流程，另行确认具体操作与范围；本流程本身不自动执行联网或 Git 更新动作。
 
 ### 情形 D：输出含 `找不到 ffmpeg` 警告
 
