@@ -57,7 +57,13 @@ def test_explicit_token_is_not_persisted(tmp_path, monkeypatch) -> None:
 
 @pytest.mark.parametrize(
     "secret_key",
-    ["tikhub_api_token", "groq_api_key", "openai_api_key", "custom_api_key"],
+    [
+        "tikhub_token",
+        "tikhub_api_token",
+        "groq_api_key",
+        "openai_api_key",
+        "custom_api_key",
+    ],
 )
 def test_save_config_rejects_secret_keys(secret_key, tmp_path, monkeypatch) -> None:
     config_file = tmp_path / "tikhub_config.json"
@@ -75,6 +81,7 @@ def test_save_config_filters_existing_secret_keys(tmp_path, monkeypatch) -> None
     config_file.write_text(
         json.dumps(
             {
+                "tikhub_token": "older-legacy-token",
                 "tikhub_api_token": "legacy-token",
                 "groq_api_key": "legacy-groq-key",
                 "openai_api_key": "legacy-openai-key",

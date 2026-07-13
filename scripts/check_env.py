@@ -47,7 +47,7 @@ def _load_config() -> dict:
 
 
 _SECRET_CONFIG_KEYS = frozenset(
-    {"tikhub_api_token", "groq_api_key", "openai_api_key", "custom_api_key"}
+    {"tikhub_token", "tikhub_api_token", "groq_api_key", "openai_api_key", "custom_api_key"}
 )
 
 

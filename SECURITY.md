@@ -56,7 +56,7 @@
 
 - 新版本首选 `TIKHUB_API_KEY`，并兼容旧环境变量 `TIKHUB_API_TOKEN`。
 - `--token` 只为旧 CLI 兼容，不会持久化；由于命令参数可能出现在进程列表中，日常使用应选择环境变量。
-- 新版本忽略 `~/.xiaohongshu/tikhub_config.json` 中的 `tikhub_api_token`。如果旧文件曾保存真实 Token，请由用户自行轮换并清理；工具不会自动删除用户配置。
+- 新版本忽略 `~/.xiaohongshu/tikhub_config.json` 中的 `tikhub_token` 和 `tikhub_api_token`。如果旧文件曾保存真实 Token，请由用户自行轮换并清理；工具不会自动删除用户配置。
 - 新版本也忽略该文件中的 `groq_api_key`、`openai_api_key` 和 `custom_api_key`；`transcript_provider`、模型名、代理和 ffmpeg 路径仍可作为非秘密设置保留。
 
 ---
